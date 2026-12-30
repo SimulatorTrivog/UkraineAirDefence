@@ -284,7 +284,7 @@ const settings=()=>'<div class="r"><button data-a="close"><svg class="i" viewBox
 '<h4>Вибух і його відображення</h4>'+pick('fx','Вигляд',[['full','Вогонь і дим'],['flash','Лише спалах'],['ring','Лише хвиля'],['off','Не показувати']])+row('size','Розмір',.3,2.5,.1)+row('shake','Струс карти',0,2,.1)+row('smoke','Дим',0,1,.1)+row('dur','Тривалість диму',.3,3,.1)+chk('craters','Сліди на карті')+'<div class="r"><button data-a="test">Тест вибуху</button><button data-a="ts">Тест сирени</button></div>'+
 '<h4>Слідкування за ціллю</h4>'+chk('follow','Камера за вибраною ціллю')+chk('auto','Одразу стежити за новим пуском')+row('trail','Довжина сліду',0,80,5)+chk('routes','Показувати всі маршрути')+chk('maneuver','Цілі маневрують самі')+chk('course','Повідомляти, куди летить')+
 '<h4>Тривоги</h4>'+chk('byR','По районах (інакше по областях)')+row('ahead','Попереджати наперед, км',0,250,10);
-$('p').oninput=e=>{const k=e.target.dataset.o;if(!k)return;const i=e.target;document.body.classList.toggle('light',k=='light'?i.checked:cfg.light);cfg[k]=i.type=='checkbox'?i.checked:k=='fx'||k=='mig'?i.value:+i.value;if(k=='follow')free=false;out()};
+$('p').oninput=e=>{const k=e.target.dataset.o;if(!k)return;const i=e.target;document.body.classList.toggle('light',k=='light'?i.checked:cfg.light);cfg[k]=i.type=='checkbox'?i.checked:k=='fx'||k=='mig'?i.value:+i.value;window.m3names?.();if(k=='follow')free=false;out()};
 $('cf').onclick=()=>{menu=menu=='set'?null:'set';plan=sel=joy=null;panel()};
 $('snd').onclick=()=>{mute=!mute;$('snd').innerHTML=mute?'<svg class="i" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9zM16 9l6 6M22 9l-6 6"/></svg>':'<svg class="i" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9zM16 8q4 4 0 8M19 5q7 7 0 14"/></svg>';out()};
 $('st').onclick=()=>{menu=menu=='stat'?null:'stat';plan=sel=joy=null;panel()};
@@ -346,19 +346,21 @@ function alarms(){const want=new Map(),nw={1:[],2:[]},put=(u,l)=>{want.set(u,Mat
  for(const u of U)if(!u.nb&&swarmN[u.ob]>7)put(u,2);
  if((window.planes||[]).some(p=>!p.done))country=threat=true;
  if(country)for(const u of U)if(!u.nb)put(u,2);
- if(list.some(t=>isBomb(t.type)))front=threat=true;else if(!threat)front=false;
+ front=list.some(t=>isBomb(t.type));if(front)threat=true;
  if(front)for(const u of U)if(FRONT.some(n=>u.ob.startsWith(n)))put(u,2);
  // відбій червоної там, де ракетна загроза минула (і немає понад 7 БпЛА)
- for(const[u,l]of want){heldA.set(u,clock);if(l==2)heldR.set(u,clock)}const lifted=[];for(const[u,l]of active)if(l==2&&(want.get(u)||0)<2&&clock-(heldR.get(u)||0)>=HOLD){lifted.push(u);if(want.get(u)==1||hadY.has(u))active.set(u,1);else{active.delete(u);since.delete(u)}}
+ for(const[u,l]of want){heldA.set(u,clock);if(l==2)heldR.set(u,clock)}const lifted=[];for(const[u,l]of active){if(!want.has(u)&&clock-(heldA.get(u)||0)>=HOLD){lifted.push(u);active.delete(u);since.delete(u);hadY.delete(u)}
+   else if(l==2&&(want.get(u)||0)<2&&clock-(heldR.get(u)||0)>=HOLD){lifted.push(u);active.set(u,1)}}
  const off=!threat&&(active.size||lifted.length)&&[...active.keys()].every(u=>clock-(heldA.get(u)||0)>=HOLD);if(off){hadY.clear();active.clear();since.clear();note('Відбій: над '+(window.LAND||'Україною')+' чисто');tone([523,659,784],1.2,.15*cfg.clear)}
  if(nw[2].length)siren();else if(nw[1].length&&cfg.siren)tone([520,390,520],1.2,.12*cfg.siren);
  const fresh=nw[1].length||nw[2].length;if(!off&&!fresh&&!lifted.length)return;
- if(!off&&lifted.length){note('Відбій червоної тривоги: '+[...new Set(lifted.map(u=>u.ob))].join(', '));if(!nw[2].length)tone([523,659],.8,.12*cfg.clear)}
+ const gone=lifted.filter(u=>!active.has(u)),down=lifted.filter(u=>active.has(u)),who=a=>[...new Set(a.map(u=>u.ob))].map(ob=>ob+' ('+a.filter(u=>u.ob==ob).map(u=>u.n.replace(' р-н','')).join(', ')+')').join('; ');
+ if(!off&&lifted.length){if(gone.length)note('Відбій тривоги: '+who(gone));if(down.length)note('Відбій червоної, лишається жовта: '+who(down));if(!nw[2].length)tone([523,659],.8,.12*cfg.clear)}
  if(!off&&fresh){const q=nw[2].length?2:1;note((q==2?'Червона':'Жовта')+' тривога: '+[...new Set(nw[q].map(u=>u.ob))].join(', '))}
  const names=l=>[...new Set([...active].filter(e=>e[1]==l).map(e=>e[0].ob))].map(ob=>{const all=U.filter(u=>u.ob==ob),on=all.filter(u=>active.get(u)==l);return ob+(on.length<all.length?': '+on.map(u=>u.n.replace(' р-н','')).join(', '):'')});
  const red=names(2),yel=names(1),whole=U.filter(u=>!u.nb).every(u=>active.get(u)==2);
  $('list').innerHTML=(whole?'<div><i class="d red"></i>Червона тривога по всій країні</div>':red.map(v=>'<div><i class="d red"></i>'+v+'</div>').join(''))+yel.map(v=>'<div><i class="d yel"></i>'+v+'</div>').join('');
- if(!plan&&!sel&&!menu)say(!off&&!fresh?'Відбій червоної тривоги':off?'Відбій: над '+(window.LAND||'Україною')+' чисто':country?'<i class="d red"></i>Ракетна загроза по всій країні':nw[2].length?'<i class="d red"></i>Червона тривога: '+nw[2][0].ob:'<i class="d yel"></i>Жовтий рівень: '+nw[1][0].ob)}
+ if(!plan&&!sel&&!menu)say(!off&&!fresh?(gone.length?'Відбій тривоги: '+who(gone):'Відбій червоної тривоги'):off?'Відбій: над '+(window.LAND||'Україною')+' чисто':country?'<i class="d red"></i>Ракетна загроза по всій країні':nw[2].length?'<i class="d red"></i>Червона тривога: '+nw[2][0].ob:'<i class="d yel"></i>Жовтий рівень: '+nw[1][0].ob)}
 let courseAt=0;function course(){if(performance.now()-courseAt<1000)return;courseAt=performance.now();
  $('hits').innerHTML=cfg.course?list.filter(t=>t.type!='mig').slice(-3).map(t=>{const end=t.route.at(-1)||path(t,80).at(-1),u=unit(end),c=C.reduce((a,b)=>dist(end,a.p)<dist(end,b.p)?a:b);return`<div>${T[t.type][0]} №${t.id} → ${u?'курс на '+c.n+', '+u.ob:'за межі країни'}</div>`}).join(''):''}
 function line(a,col){x.beginPath();a.forEach((p,i)=>x[i?'lineTo':'moveTo'](...p));x.strokeStyle=col;x.stroke()}
@@ -897,6 +899,7 @@ let G3=geo(),map,boot,F=null,jx=0,jy=0,sx_=0,sy_=0,last=0,speed='60',mode=0,view
 const script=urls=>urls.reduce((p,u)=>p.catch(()=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=u;s.onload=ok;s.onerror=()=>{s.remove();no(Error('не завантажилась бібліотека карти: перевірте інтернет'))};document.head.append(s)})),Promise.reject());
 const lib=async()=>{if(!window.maplibregl)await script(['https://cdn.jsdelivr.net/npm/maplibre-gl@5.6.0/dist/maplibre-gl.js','https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.js']);if(!window.THREE)await script(['https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js','https://unpkg.com/three@0.160.0/build/three.min.js'])};
 const W=(a,b,c)=>['interpolate',['exponential',1.5],['zoom'],12,a,16,b,20,c];
+function nameFilter(){return['in',['get','class'],['literal',[...(cfg.names?['city','town']:[]),...(cfg.villages?['village','suburb']:[])]]]}
 function style(){return{version:8,glyphs:'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',sources:{rub:{type:'geojson',data:{type:'FeatureCollection',features:[]}},gen:{type:'geojson',data:{type:'FeatureCollection',features:[]}},dem2:{type:'raster-dem',tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],encoding:'terrarium',tileSize:256,maxzoom:13},
  sat:{type:'raster',tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],tileSize:128,maxzoom:18,attribution:'Powered by Esri · Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community'},
  omt:{type:'vector',url:'https://tiles.openfreemap.org/planet'},dem:{type:'raster-dem',tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],encoding:'terrarium',tileSize:256,maxzoom:14}},
@@ -904,7 +907,7 @@ function style(){return{version:8,glyphs:'https://tiles.openfreemap.org/fonts/{f
   {id:'rub',type:'fill-extrusion',source:'rub',paint:{'fill-extrusion-color':['get','c'],'fill-extrusion-height':['get','h']}},{id:'gwall',type:'fill-extrusion',source:'gen',minzoom:12,paint:{'fill-extrusion-color':['get','w'],'fill-extrusion-height':['get','h']}},{id:'groof',type:'fill-extrusion',source:'gen',minzoom:12,paint:{'fill-extrusion-color':['get','r'],'fill-extrusion-base':['get','h'],'fill-extrusion-height':['+',['get','h'],2.5]}},
   {id:'roads',type:'line',source:'omt','source-layer':'transportation',minzoom:11,filter:['match',['get','class'],['motorway','trunk','primary','secondary','tertiary','minor'],true,false],layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':['match',['get','class'],['motorway','trunk','primary'],'#ffd98a','#e8e6df'],'line-opacity':.75,'line-width':['interpolate',['linear'],['zoom'],11,.6,14,2,18,9]}},
   {id:'bld',type:'fill-extrusion',source:'omt','source-layer':'building',minzoom:13,filter:['!=',['get','hide_3d'],true],paint:{'fill-extrusion-color':['step',['coalesce',['get','render_height'],6],'#d9cdbb',9,'#e6e2da',18,'#c4d3e0'],'fill-extrusion-height':['*',1.5,['coalesce',['get','render_height'],6]],'fill-extrusion-base':['coalesce',['get','render_min_height'],0]}},
-  {id:'names',type:'symbol',source:'omt','source-layer':'place',filter:['match',['get','class'],['city','town','village','suburb'],true,false],layout:{'text-field':['coalesce',['get','name:uk'],['get','name:latin'],['get','name']],'text-font':['Noto Sans Bold'],'text-transform':'uppercase','text-size':['match',['get','class'],'city',18,'town',15,11]},paint:{'text-color':'#fff','text-halo-color':'#000c','text-halo-width':1.6}}]}}
+  {id:'names',type:'symbol',source:'omt','source-layer':'place',filter:nameFilter(),layout:{'text-field':['coalesce',['get','name:uk'],['get','name:latin'],['get','name']],'text-font':['Noto Sans Bold'],'text-transform':'uppercase','text-size':['match',['get','class'],'city',18,'town',15,11]},paint:{'text-color':'#fff','text-halo-color':'#000c','text-halo-width':1.6}}]}}
 // ——— моделі: той самий силует, що й значок на звичайній карті, тільки об'ємний ———
 let TH,ren,scene,camT,boomPts;const models={},objs=[];
 function outline(d){const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.style.cssText='position:absolute;width:0;height:0';document.body.append(svg);
@@ -1095,6 +1098,7 @@ async function get(params,ctl){const url=params.url.replace(/^game:/,'https:');l
  loaded++;return{data}}
 let loaded=0;
 function make(){return boot||=(async()=>{await lib();if(!make.p){make.p=1;maplibregl.addProtocol('game',get)}const d=F?F.pos:[30.52,50.45];
+ window.m3names=()=>map?.getLayer('names')&&map.setFilter('names',nameFilter());
  map=new maplibregl.Map({container:'f3m',style:style(),center:d,zoom:15,pitch:70,maxPitch:85,interactive:false,centerClampedToGround:false,transformRequest:url=>({url:url.replace(/^https:/,'game:')}),attributionControl:{compact:true},pixelRatio:Math.min(devicePixelRatio,2.25)});
  map.on('error',e=>{const m=String(e.error&&e.error.message||'');if(/fetch|AJAX|load/i.test(m)&&F)F.nonet=true;console.warn('карта',m)});
  await new Promise((ok,no)=>{const t=setTimeout(()=>no(Error('карта не відповідає: відкрийте файл у Safari або Chrome з інтернетом')),25000);map.once('style.load',()=>{clearTimeout(t);ok()})});
@@ -1344,7 +1348,7 @@ if(!window.LAND)for(const[k,n,g]of ADM){const rs=g.map(r=>r.map(q=>P(...q))).fil
 </script>
 <script>
 {const ua=()=>!window.LAND,msg=m=>{say(m);note(m)},drop=t=>{const i=list.indexOf(t);if(i>=0)list.splice(i,1);if(sel==t)sel=null};
-const bar=document.createElement('div');bar.style.cssText='position:fixed;right:10px;top:120px;z-index:19;display:flex;flex-direction:column;gap:6px';document.body.append(bar);
+const bar=document.createElement('div');bar.id='qb';bar.style.cssText='position:fixed;right:58px;top:120px;z-index:19;display:flex;flex-direction:column;gap:6px';document.body.append(bar);
 const btn=(n,f)=>{const b=document.createElement('button');b.textContent=n;b.style.cssText='background:#141216e6;color:#fff;border:0;border-radius:20px;padding:8px 12px;font:13px system-ui';b.onclick=f;bar.append(b)};
 const PL=window.PL=[['Середньодніпровська ГЕС',34.53,48.55],['Київська ГЕС',30.49,50.59],['Канівська ГЕС',31.47,49.77],['Кременчуцька ГЕС',33.25,49.08],['ДніпроГЕС',35.09,47.87],['Дністровська ГЕС',27.45,48.59],['Придніпровська ТЕС',35.12,48.40],['Харківська ТЕЦ-5',36.09,50.04],['Кременчуцька ТЕЦ',33.45,49.15],['Одеська ТЕЦ',30.74,46.52],['Львівська ТЕЦ',24.03,49.87],['Київська ТЕЦ-5',30.57,50.39],['Київська ТЕЦ-6',30.66,50.53],['Трипільська ТЕС',30.76,50.13],['Бурштинська ТЕС',24.66,49.21],['Добротвірська ТЕС',24.37,50.21],['Ладижинська ТЕС',29.22,48.71],['Криворізька ТЕС',33.66,47.55],['Зміївська ТЕС',36.53,49.58]].map(([n,a,b])=>({n,p:P(a,b),hp:3,fix:0}));
 for(const[k,v]of[['kas',['Касетна ракета',850]],['sub',['Касетний елемент',700]]])Object.defineProperty(T,k,{value:v,enumerable:false});PICKS.rak.push('kas');nat.push('kas');I.kas=I.rak;I.sub=I.kab;if(window.COL)COL.kas=COL.sub='#ff9a3c';AD.k[3]+=' kas sub';
@@ -1362,7 +1366,8 @@ const ps=step;step=dt=>{ps(dt);bar.style.display=ua()?'flex':'none';if(!S||!ua()
  for(const q of PL){if(q.hp>=3){q.r=0;continue}const fast=REP.some(b=>dist(b,q.p)<60);
    if((q.r=(q.r||0)+dt/(fast?20:90))>=1){q.r=0;q.hp++;msg(q.n+(q.hp==3?' повністю відновлена':' відновлюється: '+Math.round(q.hp*100/3)+'%'))}}};
 const REP=window.REP=[];
-btn('Ремонтна база',()=>{if(REP.length>=8)return msg('Максимум 8 ремонтних баз');REP.push([(c.clientWidth/2-V.x)/V.k,(c.clientHeight/2-V.y)/V.k]);msg('Ремонтну базу збудовано в центрі екрана')});
+btn('Ремонтна база',()=>{if(tool=='rep'){tool=null;return msg('Будівництво скасовано')}if(REP.length>=8)return msg('Максимум 8 ремонтних баз');tool='rep';menu=null;panel();msg('Торкніться карти біля ТЕЦ чи ГЕС, щоб поставити базу')});
+const rt=useTool;useTool=w=>{if(tool!='rep')return rt(w);const q=PL.filter(q=>dist(w,q.p)<60).sort((a,b)=>dist(w,a.p)-dist(w,b.p))[0];if(!q)return msg('Задалеко від електростанції. Торкніться ближче до ТЕЦ чи ГЕС');REP.push([...w]);tool=null;msg('Ремонтну базу поставлено біля: '+q.n)};
 let shot;
 const pu=under;under=()=>{pu();if(!ua())return;const u=1/V.k;x.save();x.textAlign='center';x.lineWidth=u;
  for(const q of PL)if(!q.hp){x.fillStyle='#0007';x.beginPath();x.arc(...q.p,45,0,7);x.fill()}
@@ -1570,7 +1575,7 @@ $w('#wb').onclick=async e=>{const q=e.target.closest('button');if(!q)return;cons
    if(k){buy=buy===k?null:k;sel=null;note_=''}
   if(a==='side'&&+q.dataset.s!==me){me=+q.dataset.s;sel=buy=null}if(a==='pause')pause=!pause;
   if(a==='clear'&&!sure){sure=setTimeout(()=>{sure=0;bar()},3000)}else if(a==='clear'){clearTimeout(sure);sure=0;army=[];drones=[];shots=[];planes=[];bombs=[];kabs=[100,100];fx=[];sel=null;down_=0}
-  if(a==='home')home();if(a==='exit'){on=false;el.style.display='none';window.f3mute=false}
+  if(a==='home')home();if(a==='exit'){document.body.classList.remove('front');on=false;el.style.display='none';window.f3mute=false}
   if(a==='load'){if(!ready)await load();else{await front();if(!cities.length)towns();msg('Фронт повернуто до актуального')}}bar();hud()};
 const P=new Map();let moved=0,bp=null,bs=14;
 function dab(a,b){const r=bs*devicePixelRatio/z,p=new Path2D(),n=Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/(r/3))||1;for(let i=0;i<=n;i++){const X=a[0]+(b[0]-a[0])*i/n,Y=a[1]+(b[1]-a[1])*i/n;p.moveTo(X+r,Y);p.arc(X,Y,r,0,7)}claim(p,me)}
@@ -1587,7 +1592,8 @@ cv.onpointerup=e=>{P.delete(e.pointerId);if(buy==='brush'){bp=null;return}if(buy
   else if(buy){if(owner(w)!==me)return msg('Ставити можна тільки на території своєї сторони');if(buy==='base')bases.push({s:me,p:w,n:'База'});else army.push(unit(me,buy,w))}
   else{const u=army.find(u=>u.s===me&&near(u.p)),foe=sel&&army.find(v=>v.s!==me&&near(v.p));if(foe){sel.tgt=foe;sel=null;msg('Ціль призначено')}else if(u)sel=u===sel?null:u;else if(sel){sel.to=w;sel=null}}hud()};
 let last=0,hudAt=0;function loop(n){if(!on)return;const dt=Math.min(.1,(n-last)/1000);last=n;if(!pause&&ready)step(dt);draw(dt);if(n-hudAt>1000){hudAt=n;hud()}requestAnimationFrame(loop)}
-open_.onclick=()=>{on=true;window.f3mute=true;el.style.display='block';cv.width=innerWidth*devicePixelRatio;cv.height=innerHeight*devicePixelRatio;home();bar();hud();load();requestAnimationFrame(loop)}}
+addEventListener('resize',()=>{if(!on)return;cv.width=innerWidth*devicePixelRatio;cv.height=innerHeight*devicePixelRatio;home()});
+ open_.onclick=()=>{document.body.classList.add('front');on=true;window.f3mute=true;el.style.display='block';cv.width=innerWidth*devicePixelRatio;cv.height=innerHeight*devicePixelRatio;home();bar();hud();load();requestAnimationFrame(loop)}}
 })();
 </script>
 <script>
@@ -1684,10 +1690,10 @@ const tiles={};let busy=false,wait=0,warned=false;
  const prev=under;under=()=>{prev();if(window.LAND)return;const k=V.k,u=1/k,x0=-V.x/k,y0=-V.y/k,x1=x0+c.clientWidth/k,y1=y0+c.clientHeight/k,show=[];
  if(k>2.2){const lo=v=>Math.floor(22.14+(v-95)/58.6),la=v=>Math.floor(52.37-(v-96)/88.2),need=[];
   for(const deep of k>4.5?[0,1]:[0])for(let i=lo(x0);i<=lo(x1);i++)for(let j=la(y1);j<=la(y0);j++)need.push([deep+':'+i+':'+j,i,j,deep]);
-  if(need.length<=48)for(const[key,i,j,deep]of need){const t=tiles[key];if(t){x.strokeStyle=deep?'#8d93a055':'#d9b45a99';x.lineWidth=(deep?1:2)*u;x.stroke(t.road);show.push(...t.places)}else if(t===undefined&&!busy&&Date.now()>wait)load(key,i,j,deep)}}
+  if(need.length<=48)for(const[key,i,j,deep]of need){const t=tiles[key];if(t){x.strokeStyle=deep?'#8d93a055':'#d9b45a99';x.lineWidth=(deep?1:2)*u;x.stroke(t.road);show.push(...t.places.filter(q=>q.town?cfg.names:cfg.villages))}else if(t===undefined&&!busy&&Date.now()>wait)load(key,i,j,deep)}}
  show.sort((a,b)=>b.town-a.town);
  const used=[];x.save();x.textAlign='center';x.lineWidth=3*u;x.strokeStyle='#000b';
- for(const q of[...big,...show]){const[px,py]=q.p;if(px<x0||px>x1||py<y0||py>y1||(q.big&&cfg.names&&C.some(o=>o.n==q.n)))continue;
+ for(const q of[...(cfg.names?big:[]),...show]){const[px,py]=q.p;if(px<x0||px>x1||py<y0||py>y1||(q.big&&cfg.names&&C.some(o=>o.n==q.n)))continue;
   const sx=px*k,sy=py*k,w=q.n.length*(q.big?7:5.5)+6;if(used.some(r=>Math.abs(r[0]-sx)<(r[2]+w)/2&&Math.abs(r[1]-sy)<13))continue;used.push([sx,sy,w]);
   x.font=(q.big?'bold 12':q.town?11:9.5)*u+'px system-ui';x.fillStyle=q.big?'#fff':q.town?'#e4e8ef':'#aeb4bf';x.beginPath();x.arc(px,py,(q.big?3:1.6)*u,0,7);x.fill();x.strokeText(q.n,px,py-5*u);x.fillText(q.n,px,py-5*u)}
  x.restore()}}
@@ -1743,7 +1749,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-st]');if(!
 <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
 <script>
 // ——— дуель: нападник проти захисника. Господар кімнати рахує гру ———
-(()=>{const box=document.createElement('div');box.style.cssText='position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:99999;pointer-events:none;display:flex;gap:5px;flex-wrap:wrap;font:13px system-ui;color:#fff';document.body.append(box);
+(()=>{const box=document.createElement('div');box.style.cssText='position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:99999;pointer-events:none;display:flex;gap:5px;flex-wrap:wrap;font:13px system-ui;color:#fff';box.id='duo';document.body.append(box);document.head.insertAdjacentHTML('beforeend','<style>#tabs{padding-left:76px!important}body.front #duo:not(.o){display:none!important}@media (max-height:500px){#z{grid-template-columns:38px 38px}#qb{right:100px!important}#wo{left:160px!important;top:120px!important;bottom:auto!important}#wb{left:42%!important;zoom:.78}#wt{right:45%!important}#wf .rail{zoom:.8}}</style>');
 const el=(tag,t,f)=>{const b=document.createElement(tag);b.textContent=t;b.style.cssText='pointer-events:auto;background:#141216e6;color:#fff;border:1px solid #fff3;border-radius:10px;padding:8px';if(f)b.onclick=f;box.append(b);return b};
 const PRICE={sha:30,rea:70,uav:40,ban:60,kab:100,rak:150,mig:200,bal:250,zir:400,kin:400},RKM=160,RADAR=200,ADP={};
 let peer,conn,role,join_,code,sides={host:null,guest:null},on=false,money={a:500,d:600},lvl={a:1,d:1},radars=[],ev=[],known=new Set(),timer,tool_=null,msg_='',url,prep=0,left=0,over='',hits0=0,marks=[],intel=[],moving=null,seen={down:0,hit:0},net=0,open_=false;
@@ -1777,7 +1783,7 @@ c.addEventListener('pointerdown',e=>{if(!on||!tool_)return;e.stopImmediatePropag
 function choose(who,s){const other=who==='host'?'guest':'host';if(sides[other]===s)return false;sides[who]=s;if(sides.host&&sides.guest&&!on){on=true;list=[];ads=[];radars=[];sel=null;money={a:500,d:600};lvl={a:1,d:1};marks=[];seen={down:stat.down,hit:stat.hit};prep=60;left=420;over='';hits0=stat.hit;intel=[]}return true}
 function swap(){const h=sides.host==='a'?'d':'a';sides={host:null,guest:null};on=false;choose('guest',h==='a'?'d':'a');choose('host',h);send({sides,on,reset:1});ui()}
 function pick(s){if(role==='host'){if(!choose('host',s))return tell('Ця сторона вже зайнята');send({sides,on});ui()}else send({side:s})}
-function ui(){box.textContent='';if(!open_){el('button','Удвох',()=>{open_=true;ui()});return}el('button','×',()=>{open_=false;ui()});
+function ui(){box.textContent='';box.classList.toggle('o',open_);box.style.bottom='calc('+(open_?64:8)+'px + env(safe-area-inset-bottom))';if(!open_){el('button','Удвох',()=>{open_=true;ui()});return}el('button','×',()=>{open_=false;ui()});
  if(!role){el('button','Створити гру',()=>start('host'));el('button','Увійти',()=>start('guest'))}
  else if(!on){if(url)el('button','Запросити друга',()=>navigator.share?navigator.share({url}).catch(()=>{}):navigator.clipboard.writeText(url).then(()=>tell('Посилання скопійовано')));
   if(conn?.open)for(const[s,n]of[['a','Нападник'],['d','Захисник']]){const other=sides[role==='host'?'guest':'host']===s,b=el('button',n+(other?' (зайнято)':me()===s?' ✓':''),()=>pick(s));b.disabled=other;b.style.opacity=other?.4:1}}
@@ -1840,3 +1846,10 @@ function start(r,j){if(!window.Peer)return tell('Немає інтернету')
  peer.on('error',e=>tell('Помилка: '+e.type))}
 ui();const r_=location.hash.match(/^#r=(\d{4})$/);if(r_)addEventListener('load',()=>start('guest',r_[1]))})();
 </script>
+<script>
+{const V={};'sha:sawtooth,95,28,14,600;lyu:square,120,22,10,700;fp1:sawtooth,140,35,18,900;unk:triangle,80,12,8,500;rea:sawtooth,220,70,30,1800;g4:sawtooth,260,55,25,2000;g5:sawtooth,330,90,40,2600;ban:square,200,8,40,1500;pal:triangle,300,45,60,2400;rak:sawtooth,70,5,6,450;x101:sawtooth,88,7,9,800;x22:sawtooth,52,3,5,350;kal:triangle,110,6,8,900;fla:square,62,11,12,550;bal:sine,48,2,10,300;isk:sine,60,3,20,400;kn24:triangle,44,4,14,350;fp7:sine,75,5,25,500;fp9:triangle,58,6,18,450;kin:sine,180,1,90,1200;zir:sine,240,2,120,1600;uav:square,170,48,6,1100;kab:sine,520,.6,160,2000;kab500:sine,430,.5,140,1800;kab1000:sine,340,.4,120,1500;fab5000:sine,250,.3,100,1200;mig:sawtooth,130,13,45,3000'.split(';').forEach(r=>{const[k,v]=r.split(':'),[w,...n]=v.split(',');V[k]=[w,...n.map(Number)]});const on={};
+engines=()=>{for(const k in LOOP)LOOP[k].gain.value=0;if(!ac)return;const live=new Set(S&&!mute&&!window.f3mute?list.map(t=>t.type):[]);
+ for(const k of live)if(V[k]&&!on[k]){const[w,f,r,d,cut]=V[k],o=ac.createOscillator(),l=ac.createOscillator(),ld=ac.createGain(),fl=ac.createBiquadFilter(),g=ac.createGain();o.type=w;o.frequency.value=f;l.frequency.value=r;ld.gain.value=d;fl.frequency.value=cut;g.gain.value=0;l.connect(ld).connect(o.frequency);o.connect(fl).connect(g).connect(ac.destination);o.start();l.start();on[k]=g}
+ const n=Math.max(1,Math.sqrt(live.size));for(const k in on)on[k].gain.setTargetAtTime(live.has(k)?.09*cfg.vol/n:0,ac.currentTime,.25)};window.VOICES=V}
+</script>
+<div id="ver" style="position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 1px);text-align:center;font:10px/1.2 system-ui;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000;pointer-events:none;z-index:2147483647">Версія 2.5</div>
